@@ -22,20 +22,38 @@ Both pages are single HTML files with no build step. p5.js and the fonts load fr
 | Key | Action |
 | --- | --- |
 | `1` `2` `3` `4` | Still, Sway, Clap, Raised arm |
+| `S` | Simulated sync between the two bands on/off (most visible on Sway) |
 | `Space` | Squeeze trigger |
 | `A` | Auto mode on/off |
 | `H` | Hide the on-screen UI |
 
-### Connecting the wristband
+Two soft glows on screen are the two wearers; they follow each band's sway. When the two people sway in sync, the glows pull together and merge and the ribbed glass moves as one wave. The corner readout shows a **Sync** score (correlation of the two sway signals over the last 3 s, counted only while both are moving).
 
-Click **Connect band** (Chrome only, needs the local file or the GitHub Pages link). The page reads one line per prediction from the Feather at **115200 baud**:
+### Connecting the wristbands
+
+Click **Connect band 1**, then **Connect band 2** (Chrome only, needs the local file or the GitHub Pages link). Each Feather sends lines at **115200 baud**:
 
 ```
-still,sway,clap,raised,touch
-0.05,0.80,0.10,0.05,0
+P,id,still,sway,clap,raised,touch    predictions, a few times a second
+M,id,value                            sway signal, about 50 times a second
 ```
 
-The four class probabilities can be any non-negative numbers; the page normalizes them. `touch` is 0 or 1 from the capacitive yarn; a change from 0 to 1 fires the squeeze burst.
+- `id` is `0` or `1`.
+- The four class probabilities can be any non-negative numbers; the page normalizes them.
+- `touch` is 0 or 1 from the capacitive yarn; a change from 0 to 1 fires the squeeze burst.
+- `value` is the side-to-side acceleration (any consistent unit, gravity removed if possible). Sync only needs both bands to send the same kind of signal.
+- A plain `still,sway,clap,raised,touch` line still works and counts as that port's band.
+
+Arduino sketch outline:
+
+```cpp
+// every 20 ms
+Serial.print("M,0,"); Serial.println(ax - axMean);
+// every 300 ms, after running the model
+Serial.print("P,0,");
+for (int i = 0; i < 4; i++) { Serial.print(probs[i], 3); Serial.print(","); }
+Serial.println(touchRead(CAP_PIN) > TOUCH_THRESHOLD ? 1 : 0);
+```
 
 ## Where to tweak the look
 
@@ -45,6 +63,7 @@ Everything visual is in the `FRAG` shader string inside each `index.html`:
 - Each `if (uW.x/y/z/w > 0.01)` block is one state: still, sway, clap, raised.
 - The last lines of `main()` set the grain (`* 0.13`) and vignette (`0.6`).
 - `BPM` near the top of the script sets the beat.
+- The two-person glow is the `TWO BANDS` block at the end of `scene()`; `computeSync()` in the script sets how sync is scored.
 
 The crowd simulator's set is the `KEYS` list in `floor/index.html`: each row is a time in seconds, the class mix `[still, sway, clap, raised]`, and the squeeze rate.
 

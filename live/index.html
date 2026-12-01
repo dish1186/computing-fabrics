@@ -71,9 +71,10 @@
   <button id="b2" type="button"><kbd>3</kbd>Clap</button>
   <button id="b3" type="button"><kbd>4</kbd>Raised</button>
   <button id="bsq" type="button"><kbd>Spc</kbd>Squeeze</button>
+  <button id="bsync" type="button" aria-pressed="false"><kbd>S</kbd>Sync</button>
   <button id="bauto" type="button" aria-pressed="true"><kbd>A</kbd>Auto</button>
   <button id="bhide" type="button"><kbd>H</kbd>Hide UI</button>
-  <button id="bserial" type="button" hidden>Connect band</button>
+  <button id="bserial" type="button" hidden>Connect band 1</button>
 </nav>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
@@ -82,74 +83,160 @@
   const CLASSES = ["Still", "Sway", "Clap", "Raised"];
   const BPM = 124;
 
-  const S = { target: [1, 0, 0, 0], w: [1, 0, 0, 0], burst: 0, auto: true, chosen: 0, live: false };
+  const S = { target: [1, 0, 0, 0], w: [1, 0, 0, 0], burst: 0, auto: true, chosen: 0, live: false, simSync: false };
 
-  // Hooks for real data: setProbs([still, sway, clap, raised]) and squeeze().
+  // Two bands. Each keeps its latest class probabilities and a short history of its sway signal.
+  const BANDS = [0, 1].map(() => ({ probs: [1, 0, 0, 0], motion: [], lastSeen: -1, lastTouch: 0 }));
+  const SYNC = { value: 0, two: 0, posA: 0, posB: 0 };
+  const now = () => performance.now() / 1000;
+
+  function updateTarget() {
+    const active = BANDS.filter(b => now() - b.lastSeen < 3);
+    const list = active.length ? active : [BANDS[0]];
+    const avg = [0, 1, 2, 3].map(k => list.reduce((a, b) => a + b.probs[k], 0) / list.length);
+    const s = avg.reduce((a, b) => a + b, 0) || 1;
+    S.target = avg.map(v => v / s);
+  }
+
+  // Hooks for real data.
   window.crowdSignal = {
-    setProbs(p) { const s = p.reduce((a, b) => a + b, 0) || 1; S.target = p.map(v => v / s); },
+    setProbs(p, id = 0) {
+      const b = BANDS[id] || BANDS[0];
+      const s = p.reduce((a, c) => a + c, 0) || 1;
+      b.probs = p.map(v => v / s); b.lastSeen = now();
+      updateTarget();
+    },
+    pushMotion(v, id = 0) {
+      const b = BANDS[id] || BANDS[0];
+      b.motion.push([now(), v]); b.lastSeen = now();
+      while (b.motion.length && now() - b.motion[0][0] > 4) b.motion.shift();
+    },
     squeeze() { S.burst = 1; }
   };
 
-  // ---------- simulated band ----------
+  // ---------- simulated bands ----------
   let tick = 0;
   setInterval(() => {
     if (S.live) return;
     tick++;
     if (S.auto && tick % 20 === 0) S.chosen = (S.chosen + 1) % 4;
+    if (S.auto && tick % 20 === 0 && S.chosen === 1) { S.simSync = false; syncControls(); }
+    if (S.auto && tick % 20 === 10 && S.chosen === 1) { S.simSync = true; syncControls(); }
     if (S.auto && Math.random() < 0.03) window.crowdSignal.squeeze();
-    window.crowdSignal.setProbs(CLASSES.map((_, i) => Math.random() * 0.12 + (i === S.chosen ? 0.8 : 0)));
+    [0, 1].forEach(id => window.crowdSignal.setProbs(CLASSES.map((_, i) => Math.random() * 0.12 + (i === S.chosen ? 0.8 : 0)), id));
   }, 300);
+  // Sway signals at 50 Hz, half-time with the beat. Out of sync, band 2 sways at its own tempo;
+  // in sync, its phase eases onto band 1's.
+  let phA = 0, phB = 2.0, lastSim = now();
+  setInterval(() => {
+    if (S.live) return;
+    const t = now(), dt = Math.min(0.1, t - lastSim); lastSim = t;
+    const f = BPM / 60 / 2, amp = S.chosen === 1 ? 1 : 0.05;
+    phA += 2 * Math.PI * f * dt;
+    phB += 2 * Math.PI * f * (S.simSync ? 1 : 1.5) * dt;
+    if (S.simSync) { const d = Math.atan2(Math.sin(phA - phB), Math.cos(phA - phB)); phB += d * 0.04; }
+    window.crowdSignal.pushMotion(amp * Math.sin(phA) + (Math.random() - 0.5) * 0.25, 0);
+    window.crowdSignal.pushMotion(amp * Math.sin(phB) + (Math.random() - 0.5) * 0.25, 1);
+  }, 20);
+
+  // ---------- sync detector ----------
+  // Correlation of the two bands' sway signals over the last 3 s, counted only while both are moving.
+  function computeSync() {
+    const A = BANDS[0].motion, B = BANDS[1].motion;
+    const live = now() - BANDS[1].lastSeen < 3 && now() - BANDS[0].lastSeen < 3;
+    SYNC.two += ((live ? 1 : 0) - SYNC.two) * 0.05;
+    if (A.length < 20 || B.length < 20) { SYNC.value *= 0.95; return; }
+    const t1 = now(), N = 60, xs = [], ys = [];
+    let ia = 0, ib = 0;
+    for (let k = 0; k < N; k++) {
+      const tt = t1 - 3 + 3 * k / (N - 1);
+      while (ia < A.length - 1 && A[ia + 1][0] <= tt) ia++;
+      while (ib < B.length - 1 && B[ib + 1][0] <= tt) ib++;
+      xs.push(A[ia][1]); ys.push(B[ib][1]);
+    }
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const mx = mean(xs), my = mean(ys);
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let k = 0; k < N; k++) { const dx = xs[k] - mx, dy = ys[k] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; }
+    const corr = sxy / Math.sqrt(sxx * syy + 1e-9);
+    const activity = Math.min(1, Math.sqrt(Math.min(sxx, syy) / N) / 0.3);
+    const target = Math.max(0, corr) * activity;
+    SYNC.value += (target - SYNC.value) * 0.04;
+    SYNC.posA = A[A.length - 1][1]; SYNC.posB = B[B.length - 1][1];
+  }
 
   // ---------- controls ----------
   const btns = [0, 1, 2, 3].map(i => document.getElementById("b" + i));
   const autoBtn = document.getElementById("bauto");
-  function sync() {
+  const syncBtn = document.getElementById("bsync");
+  function syncControls() {
     btns.forEach((b, i) => b.setAttribute("aria-pressed", String(!S.auto && S.chosen === i)));
     autoBtn.setAttribute("aria-pressed", String(S.auto));
+    syncBtn.setAttribute("aria-pressed", String(S.simSync));
   }
-  function choose(i) { S.chosen = i; S.auto = false; tick = 0; sync(); }
-  function toggleAuto() { S.auto = !S.auto; tick = 0; sync(); }
+  function choose(i) { S.chosen = i; S.auto = false; tick = 0; syncControls(); }
+  function toggleAuto() { S.auto = !S.auto; tick = 0; syncControls(); }
+  function toggleSync() { S.simSync = !S.simSync; syncControls(); }
   function toggleUI() { document.body.classList.toggle("clean"); }
   btns.forEach((b, i) => b.addEventListener("click", () => choose(i)));
   document.getElementById("bsq").addEventListener("click", () => window.crowdSignal.squeeze());
   autoBtn.addEventListener("click", toggleAuto);
+  syncBtn.addEventListener("click", toggleSync);
   document.getElementById("bhide").addEventListener("click", toggleUI);
   window.addEventListener("keydown", e => {
     if (e.key >= "1" && e.key <= "4") choose(Number(e.key) - 1);
     else if (e.code === "Space") { e.preventDefault(); window.crowdSignal.squeeze(); }
     else if (e.key === "a" || e.key === "A") toggleAuto();
     else if (e.key === "h" || e.key === "H") toggleUI();
+    else if (e.key === "s" || e.key === "S") toggleSync();
   });
-  sync();
+  syncControls();
 
-  // ---------- Web Serial (local file in Chrome) ----------
-  // Line format from the Feather at 115200 baud: still,sway,clap,raised,touch
+  // ---------- Web Serial (local file or GitHub Pages, in Chrome) ----------
+  // Lines from each Feather at 115200 baud:
+  //   P,id,still,sway,clap,raised,touch   predictions, a few times a second
+  //   M,id,value                          sway signal (e.g. side-to-side acceleration), ~50 times a second
+  // A plain line of still,sway,clap,raised,touch also works and is read as this port's band.
   const serialBtn = document.getElementById("bserial");
+  let ports = 0;
+  function handleLine(line, portBand) {
+    const raw = line.trim().split(",");
+    if (!raw[0]) return;
+    if (raw[0] === "M") {
+      const id = Number(raw[1]), v = Number(raw[2]);
+      if (Number.isFinite(id) && Number.isFinite(v)) window.crowdSignal.pushMotion(v, id);
+      return;
+    }
+    let id = portBand, nums;
+    if (raw[0] === "P") { id = Number(raw[1]); nums = raw.slice(2).map(Number); }
+    else nums = raw.map(Number);
+    if (nums.length >= 4 && nums.slice(0, 4).every(Number.isFinite) && BANDS[id]) {
+      window.crowdSignal.setProbs(nums.slice(0, 4), id);
+      const touch = nums[4] || 0, b = BANDS[id];
+      if (touch && !b.lastTouch) window.crowdSignal.squeeze();
+      b.lastTouch = touch;
+    }
+  }
   if ("serial" in navigator) {
     serialBtn.hidden = false;
     serialBtn.addEventListener("click", async () => {
       try {
         const port = await navigator.serial.requestPort();
         await port.open({ baudRate: 115200 });
-        S.live = true; S.auto = false; sync();
-        document.getElementById("corner").textContent = "124 BPM · BAND LIVE";
+        const portBand = Math.min(ports, 1);
+        ports++;
+        S.live = true; S.auto = false; syncControls();
+        serialBtn.textContent = ports < 2 ? "Connect band 2" : "2 bands connected";
+        serialBtn.disabled = ports >= 2;
+        document.getElementById("corner").textContent = `124 BPM · ${ports} BAND${ports > 1 ? "S" : ""} LIVE`;
         const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
-        let buf = "", lastTouch = 0;
+        let buf = "";
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
           buf += value;
           let nl;
-          while ((nl = buf.indexOf("\n")) >= 0) {
-            const parts = buf.slice(0, nl).trim().split(",").map(Number);
-            buf = buf.slice(nl + 1);
-            if (parts.length >= 4 && parts.slice(0, 4).every(Number.isFinite)) {
-              window.crowdSignal.setProbs(parts.slice(0, 4));
-              const touch = parts[4] || 0;
-              if (touch && !lastTouch) window.crowdSignal.squeeze();
-              lastTouch = touch;
-            }
-          }
+          while ((nl = buf.indexOf("\n")) >= 0) { handleLine(buf.slice(0, nl), portBand); buf = buf.slice(nl + 1); }
         }
       } catch (err) {
         document.getElementById("corner").textContent = "124 BPM · BAND NOT CONNECTED";
@@ -163,7 +250,9 @@
   setInterval(() => {
     let top = 0;
     S.target.forEach((v, i) => { if (v > S.target[top]) top = i; });
-    readout.innerHTML = "CROWD SIGNAL · " + (S.live ? "LIVE" : S.auto ? "AUTO" : "MANUAL") + "\n\n" +
+    const syncLine = "Sync".padEnd(7, " ") + bar(SYNC.value) + " " + String(Math.round(SYNC.value * 100)).padStart(3, " ");
+    readout.innerHTML = "CROWD SIGNAL · " + (S.live ? "LIVE" : S.auto ? "AUTO" : "MANUAL") + " · " + (SYNC.two > 0.5 ? "2 BANDS" : "1 BAND") + "\n" +
+      (SYNC.value > 0.6 ? "<b>" + syncLine + "</b>" : syncLine) + "\n\n" +
       CLASSES.map((c, i) => {
         const line = c.padEnd(7, " ") + bar(S.target[i]) + " " + String(Math.round(S.target[i] * 100)).padStart(3, " ");
         return i === top ? "<b>" + line + "</b>" : line;
@@ -188,6 +277,7 @@
     uniform vec2 uRes;
     uniform float uTime, uBeat, uBeatN, uBurst;
     uniform vec4 uW;
+    uniform float uSync, uTwo, uPosA, uPosB;
 
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float noise(vec2 p) {
@@ -234,12 +324,13 @@
         float x = uv.x * n;
         float id = floor(x), f = fract(x);
         float band = floor(uv.y * 4.0);
-        float sway = sin(t * 3.14159 * ${BPM / 120} * 0.5 + id * 0.22);
+        float sway = sin(t * 3.14159 * ${BPM / 120} * 0.5 + id * 0.22 * (1.0 - uSync));
         float shift = (f - 0.5) * 0.28 + sway * 0.07 + (hash(vec2(band, floor(t * 0.5))) - 0.5) * 0.05;
         float v = field(vec2(p.x + shift, p.y) * 1.2, t * 0.12);
         vec3 c = ramp(v);
         c *= 0.7 + 0.4 * sin(f * 3.14159);
         c *= smoothstep(0.0, 0.08, f);
+        c *= 1.0 + 0.35 * uSync;
         col += uW.y * c;
       }
 
@@ -270,6 +361,19 @@
         vec3 c = ramp(g);
         c *= smoothstep(1.4, 0.0, r);
         col += uW.w * c;
+      }
+      // TWO BANDS: one soft glow per person, following their sway. In sync they pull together and merge.
+      if (uTwo > 0.01) {
+        float pull = 1.0 - 0.85 * uSync;
+        vec2 ca = vec2(-0.42 * pull + uPosA * 0.12, 0.0);
+        vec2 cb = vec2( 0.42 * pull + uPosB * 0.12, 0.0);
+        float ra = 0.16 + 0.10 * uSync;
+        float g = exp(-dot(p - ca, p - ca) / (ra * ra)) + exp(-dot(p - cb, p - cb) / (ra * ra));
+        float merged = smoothstep(0.6, 1.4, g) * uSync;
+        float ripple = 0.5 + 0.5 * sin(length(p) * 22.0 - t * 2.5);
+        vec3 glow = ramp(0.55 + 0.25 * g) * g * 0.55;
+        glow += ramp(0.78 + 0.1 * ripple) * merged * (0.6 + 0.4 * ripple) * 0.6;
+        col += uTwo * glow;
       }
       return col;
     }
@@ -323,6 +427,11 @@
       sh.setUniform("uBeatN", Math.floor(beats));
       sh.setUniform("uBurst", S.burst);
       sh.setUniform("uW", S.w);
+      computeSync();
+      sh.setUniform("uSync", SYNC.value);
+      sh.setUniform("uTwo", SYNC.two);
+      sh.setUniform("uPosA", Math.max(-1.5, Math.min(1.5, SYNC.posA)));
+      sh.setUniform("uPosB", Math.max(-1.5, Math.min(1.5, SYNC.posB)));
       p.rect(0, 0, p.width, p.height);
     };
   });
