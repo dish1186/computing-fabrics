@@ -92,8 +92,8 @@
     <button id="play" type="button">Pause</button>
     <button id="restart" type="button" class="ghost">Restart</button>
     <span class="clock" id="clock">00:00 / 03:00</span>
-    <label for="size">Crowd <input id="size" type="range" min="20" max="2000" step="10" value="400"> <span id="sizeVal">400</span></label>
-    <span class="note">Simulated crowd · speculative view</span>
+    <label for="size">Density <input id="size" type="range" min="40" max="2000" step="10" value="400"> <span id="sizeVal">400 bands · 1.7 /m²</span></label>
+    <span class="note">Simulated crowd · 20 × 12 m floor · orbits above 4 /m² after Gu et al., Nature 2025</span>
   </div>
 </section>
 
@@ -101,6 +101,7 @@
 <script>
 (function () {
   const BPM = 124, LEN = 180, MAXN = 2000;
+  const AREA = 240, RHO_STAR = 4.0, OMEGA = 0.35;   // floor m², critical density /m², orbit rad/s (~18 s period)
   const NAMES = ["Still", "Sway", "Clap", "Raised"];
   const COLORS = ["#7a68e0", "#4a66ff", "#ff5fa8", "#d6f23a"];
   const SPARK = "#ff7a2f";
@@ -136,6 +137,11 @@
   function sectionAt(t) { let s = SECTIONS[0][1]; for (const [st, n] of SECTIONS) if (t >= st) s = n; return s; }
 
   // ---------- people ----------
+  // Collective orbits: a few regions, each with a spontaneously chosen spin (clockwise or not).
+  const VORTEX = Array.from({ length: 5 }, () => ({
+    x: 0.1 + 0.8 * Math.random(), y: 0.25 + 0.65 * Math.random(),
+    spin: Math.random() < 0.5 ? -1 : 1, phase: Math.random() * 6.283
+  }));
   const people = [];
   for (let i = 0; i < MAXN; i++) {
     const y = 0.16 + 0.8 * Math.pow(Math.random(), 1.5);
@@ -144,8 +150,11 @@
       delay: (y - 0.16) * 7 + Math.random() * 1.2,   // the wave travels back from the stage
       energy: 0.6 + Math.random() * 0.8,
       phase: Math.random() * 6.283,
-      cls: 0, next: Math.random() * 0.3, lastSq: -9
+      cls: 0, next: Math.random() * 0.3, lastSq: -9,
+      ophase: Math.random() * 6.283, v: 0
     });
+    const pp = people[people.length - 1];
+    let best = 9; VORTEX.forEach((v, k) => { const d = Math.hypot(v.x - pp.x, v.y - pp.y); if (d < best) { best = d; pp.v = k; } });
   }
   function sample(m, e) {
     const w = [m[0] / e, m[1], m[2] * e, m[3] * e];
@@ -156,7 +165,7 @@
   }
 
   // ---------- state ----------
-  const S = { t: 0, playing: true, n: 400, tally: [1, 0, 0, 0], w: [1, 0, 0, 0], burst: 0, lastBurst: -9, sparks: [] };
+  const S = { t: 0, playing: true, n: 400, coh: 0, tally: [1, 0, 0, 0], w: [1, 0, 0, 0], burst: 0, lastBurst: -9, sparks: [] };
 
   function stepCrowd(dt) {
     S.t = (S.t + dt) % LEN;
@@ -174,6 +183,9 @@
       counts[p.cls]++;
     }
     S.tally = counts.map(c => c / S.n);
+    const rho = S.n / AREA;
+    const target = Math.min(1, Math.max(0, (rho - RHO_STAR + 0.3) / 0.9));
+    S.coh += (target - S.coh) * Math.min(1, dt * 0.6);
     if (squeezes / S.n > 0.012 && S.t - S.lastBurst > 1.2) { S.burst = 1; S.lastBurst = S.t; }
     S.sparks = S.sparks.filter(s => (s.age += dt) < 0.9);
     if (S.sparks.length > 400) S.sparks.splice(0, S.sparks.length - 400);
@@ -205,6 +217,16 @@
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   }
 
+  function orbit(p, time) {
+    // Below the critical density people jitter on their own; above it they lock into shared orbits.
+    const c = S.coh, v = VORTEX[p.v];
+    const phase = v.phase + (p.ophase - v.phase) * (1 - c);
+    const a = OMEGA * time + phase;
+    const amp = 0.004 + 0.016 * c;
+    const spin = c > 0.05 ? v.spin : 1;
+    return [Math.cos(a) * amp, spin * Math.sin(a) * amp * 1.6];
+  }
+
   function drawFloor(time) {
     sizeCanvas(floor);
     const W = floor.width, H = floor.height, ctx = fctx;
@@ -227,12 +249,21 @@
     const base = Math.max(6 * DPR, Math.min(34 * DPR, Math.sqrt((W * H) / S.n) * 0.95));
     for (let i = 0; i < S.n; i++) {
       const p = people[i];
-      let x = p.x * W, y = p.y * H, s = base, a = 0.5;
+      const [ox, oy] = orbit(p, time);
+      let x = (p.x + ox) * W, y = (p.y + oy) * H, s = base, a = 0.5;
       switch (p.cls) {
         case 0: a = 0.28; s *= 0.8; break;
         case 1: x += Math.sin(time * 3.25 + p.phase) * base * 0.45; a = 0.6; break;
         case 2: a = 0.35 + 0.6 * env; s *= 0.9 + 0.35 * env; break;
         case 3: y -= base * 0.25; a = 0.95; s *= 1.45; break;
+      }
+      if (S.coh > 0.15) {   // short trail along the orbit
+        for (let k = 1; k <= 2; k++) {
+          const [tx, ty] = orbit(p, time - k * 0.7);
+          ctx.globalAlpha = a * S.coh * (0.35 / k);
+          const ts = s * (1 - k * 0.15);
+          ctx.drawImage(SPR[p.cls], (p.x + tx) * W - ts, (p.y + ty) * H - ts, ts * 2, ts * 2);
+        }
       }
       ctx.globalAlpha = a;
       ctx.drawImage(SPR[p.cls], x - s, y - s, s * 2, s * 2);
@@ -300,7 +331,8 @@
   playBtn.addEventListener("click", () => { S.playing = !S.playing; playBtn.textContent = S.playing ? "Pause" : "Play"; });
   document.getElementById("restart").addEventListener("click", () => { S.t = 0; });
   const size = document.getElementById("size"), sizeVal = document.getElementById("sizeVal");
-  size.addEventListener("input", () => { S.n = Number(size.value); sizeVal.textContent = S.n; });
+  const showSize = () => { sizeVal.textContent = `${S.n} bands · ${(S.n / AREA).toFixed(1)} /m²`; };
+  size.addEventListener("input", () => { S.n = Number(size.value); showSize(); });
   window.addEventListener("keydown", e => { if (e.code === "Space" && e.target === document.body) { e.preventDefault(); playBtn.click(); } });
 
   // ---------- readouts ----------
@@ -308,7 +340,8 @@
   const mmss = s => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(Math.floor(s % 60)).padStart(2, "0");
   setInterval(() => {
     let top = 0; S.tally.forEach((v, i) => { if (v > S.tally[top]) top = i; });
-    floorTag.innerHTML = `Floor · ${S.n} bands · ${sectionAt(S.t)}\n\n` + NAMES.map((n, i) => {
+    const orbitLine = S.coh > 0.5 ? `<b>Collective orbit · ~18 s · sync ${Math.round(S.coh * 100)}%</b>` : `Orbit sync ${String(Math.round(S.coh * 100)).padStart(3, ' ')}%`;
+    floorTag.innerHTML = `Floor · ${(S.n / AREA).toFixed(1)} /m² · ${sectionAt(S.t)}\n${orbitLine}\n\n` + NAMES.map((n, i) => {
       const line = n.padEnd(7, " ") + "▮".repeat(Math.round(S.tally[i] * 10)).padEnd(10, "·") + String(Math.round(S.tally[i] * 100)).padStart(4, " ");
       return i === top ? `<b>${line}</b>` : line;
     }).join("\n");
@@ -325,6 +358,7 @@
     uniform vec2 uRes;
     uniform float uTime, uBeat, uBeatN, uBurst;
     uniform vec4 uW;
+    uniform float uOrbit;
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float noise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
       return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
@@ -375,6 +409,12 @@
     }
     void main() {
       vec2 uv = vUv; float aspect = uRes.x / uRes.y; vec3 col;
+      if (uOrbit > 0.01) {   // the screen slowly twists back and forth with the crowd's orbit
+        vec2 p0 = (uv - 0.5) * vec2(aspect, 1.0);
+        float ang = uOrbit * 0.9 * sin(0.35 * uTime) * smoothstep(1.2, 0.0, length(p0));
+        p0 = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * p0;
+        uv = p0 / vec2(aspect, 1.0) + 0.5;
+      }
       if (uBurst > 0.01) {
         vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
         float dd = length(p) - (1.0 - uBurst) * 1.3;
@@ -419,6 +459,7 @@
       sh.setUniform("uBeatN", Math.floor(beats));
       sh.setUniform("uBurst", S.burst);
       sh.setUniform("uW", S.w);
+      sh.setUniform("uOrbit", S.coh);
       p.rect(0, 0, p.width, p.height);
       drawFloor(time);
       drawTimeline();

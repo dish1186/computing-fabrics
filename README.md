@@ -47,3 +47,5 @@ Everything visual is in the `FRAG` shader string inside each `index.html`:
 - `BPM` near the top of the script sets the beat.
 
 The crowd simulator's set is the `KEYS` list in `floor/index.html`: each row is a time in seconds, the class mix `[still, sway, clap, raised]`, and the squeeze rate.
+
+The **Density** slider sets bands on a 20 × 12 m floor. Above 4 people/m² the crowd locks into slow collective orbits (~18 s period, after Gu et al., *Nature* 2025, "Emergence of collective oscillations in massive human crowds"), and the screen visuals twist with them. `AREA`, `RHO_STAR` and `OMEGA` near the top of the script control this.

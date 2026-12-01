@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Inter, Helvetica, Arial, sans-serif">
+<rect width="1600" height="900" fill="#ffffff"/>
+<text x="60" y="96" font-size="44" font-weight="700" fill="#1a1a1a">Novelty</text>
+<text x="60" y="136" font-size="20" fill="#666">Others sense crowds or light them up. None do both from inside the fabric.</text>
+<text x="585.0" y="196" font-size="14" font-weight="700" letter-spacing="1" fill="#666" text-anchor="middle">SENSES THE</text>
+<text x="585.0" y="216" font-size="14" font-weight="700" letter-spacing="1" fill="#666" text-anchor="middle">CROWD</text>
+<text x="795.0" y="196" font-size="14" font-weight="700" letter-spacing="1" fill="#666" text-anchor="middle">WORKS IN DARK,</text>
+<text x="795.0" y="216" font-size="14" font-weight="700" letter-spacing="1" fill="#666" text-anchor="middle">PACKED ROOMS</text>
+<text x="1005.0" y="196" font-size="14" font-weight="700" letter-spacing="1" fill="#666" text-anchor="middle">LEARNED</text>
+<text x="1005.0" y="216" font-size="14" font-weight="700" letter-spacing="1" fill="#666" text-anchor="middle">MOVEMENT CLASSES</text>
+<text x="1215.0" y="196" font-size="14" font-weight="700" letter-spacing="1" fill="#666" text-anchor="middle">RESPONDS LIVE</text>
+<text x="1425.0" y="196" font-size="14" font-weight="700" letter-spacing="1" fill="#666" text-anchor="middle">BUILT INTO</text>
+<text x="1425.0" y="216" font-size="14" font-weight="700" letter-spacing="1" fill="#666" text-anchor="middle">FABRIC</text>
+<line x1="60" y1="336" x2="1510" y2="336" stroke="#e2e2e2" stroke-width="1.5"/>
+<text x="60" y="290" font-size="22" font-weight="700" fill="#1a1a1a">Overhead cameras + physics</text>
+<text x="60" y="316" font-size="15" fill="#777">Gu et al., Nature 2025</text>
+<circle cx="585.0" cy="293.0" r="13" fill="#1a1a1a"/>
+<circle cx="795.0" cy="293.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<path d="M795.0,280.0 A13,13 0 0 0 795.0,306.0 Z" fill="#1a1a1a"/>
+<circle cx="1005.0" cy="293.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<circle cx="1215.0" cy="293.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<path d="M1215.0,280.0 A13,13 0 0 0 1215.0,306.0 Z" fill="#1a1a1a"/>
+<circle cx="1425.0" cy="293.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<line x1="60" y1="422" x2="1510" y2="422" stroke="#e2e2e2" stroke-width="1.5"/>
+<text x="60" y="376" font-size="22" font-weight="700" fill="#1a1a1a">Giveaway motion sensors</text>
+<text x="60" y="402" font-size="15" fill="#777">MIT Media Lab, early 2000s</text>
+<circle cx="585.0" cy="379.0" r="13" fill="#1a1a1a"/>
+<circle cx="795.0" cy="379.0" r="13" fill="#1a1a1a"/>
+<circle cx="1005.0" cy="379.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<circle cx="1215.0" cy="379.0" r="13" fill="#1a1a1a"/>
+<circle cx="1425.0" cy="379.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<line x1="60" y1="508" x2="1510" y2="508" stroke="#e2e2e2" stroke-width="1.5"/>
+<text x="60" y="462" font-size="22" font-weight="700" fill="#1a1a1a">Smartphone crowd apps</text>
+<text x="60" y="488" font-size="15" fill="#777">Wirz et al., EPJ Data Sci. 2013</text>
+<circle cx="585.0" cy="465.0" r="13" fill="#1a1a1a"/>
+<circle cx="795.0" cy="465.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<path d="M795.0,452.0 A13,13 0 0 0 795.0,478.0 Z" fill="#1a1a1a"/>
+<circle cx="1005.0" cy="465.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<circle cx="1215.0" cy="465.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<circle cx="1425.0" cy="465.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<line x1="60" y1="594" x2="1510" y2="594" stroke="#e2e2e2" stroke-width="1.5"/>
+<text x="60" y="548" font-size="22" font-weight="700" fill="#1a1a1a">Wearable audience sensing</text>
+<text x="60" y="574" font-size="15" fill="#777">Gedik et al., IEEE TAC 2021</text>
+<circle cx="585.0" cy="551.0" r="13" fill="#1a1a1a"/>
+<circle cx="795.0" cy="551.0" r="13" fill="#1a1a1a"/>
+<circle cx="1005.0" cy="551.0" r="13" fill="#1a1a1a"/>
+<circle cx="1215.0" cy="551.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<circle cx="1425.0" cy="551.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<line x1="60" y1="680" x2="1510" y2="680" stroke="#e2e2e2" stroke-width="1.5"/>
+<text x="60" y="634" font-size="22" font-weight="700" fill="#1a1a1a">LED crowd wristbands</text>
+<text x="60" y="660" font-size="15" fill="#777">Light output only, show-controlled</text>
+<circle cx="585.0" cy="637.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<circle cx="795.0" cy="637.0" r="13" fill="#1a1a1a"/>
+<circle cx="1005.0" cy="637.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<circle cx="1215.0" cy="637.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<path d="M1215.0,624.0 A13,13 0 0 0 1215.0,650.0 Z" fill="#1a1a1a"/>
+<circle cx="1425.0" cy="637.0" r="13" fill="none" stroke="#1a1a1a" stroke-width="2.5"/>
+<rect x="44" y="686" width="1482" height="74" fill="#1a1a1a" rx="4"/>
+<text x="60" y="720" font-size="22" font-weight="700" fill="#ffffff">Crowd Signal</text>
+<text x="60" y="746" font-size="15" fill="#bdbdbd">Knit sensing wristband + neural net</text>
+<circle cx="585.0" cy="723.0" r="13" fill="#ffffff"/>
+<circle cx="795.0" cy="723.0" r="13" fill="#ffffff"/>
+<circle cx="1005.0" cy="723.0" r="13" fill="#ffffff"/>
+<circle cx="1215.0" cy="723.0" r="13" fill="#ffffff"/>
+<circle cx="1425.0" cy="723.0" r="13" fill="#ffffff"/>
+<circle cx="70" cy="807" r="9" fill="#1a1a1a"/>
+<text x="88" y="812" font-size="16" fill="#666">yes</text>
+<circle cx="200" cy="807" r="9" fill="none" stroke="#1a1a1a" stroke-width="2"/>
+<path d="M200,798 A9,9 0 0 0 200,816 Z" fill="#1a1a1a"/>
+<text x="218" y="812" font-size="16" fill="#666">partly</text>
+<circle cx="330" cy="807" r="9" fill="none" stroke="#1a1a1a" stroke-width="2"/>
+<text x="348" y="812" font-size="16" fill="#666">no</text>
+<text x="1510" y="812" font-size="14" fill="#999" text-anchor="end">“Partly”: cameras need a clear overhead view; phone GPS fades indoors; Gu et al. propose live monitoring</text>
+</svg>
