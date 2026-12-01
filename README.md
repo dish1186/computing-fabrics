@@ -1,0 +1,49 @@
+# Crowd Signal
+
+Computing Fabrics final project: a knit wristband (accelerometer + temperature fiber, capacitive yarn) that classifies how the wearer is moving and drives generative concert visuals.
+
+## What's here
+
+| Folder | What it is |
+| --- | --- |
+| `live/` | The live demo visuals. Driven by the wristband over Web Serial, or by the keyboard for testing. |
+| `floor/` | Speculative crowd view: a simulated 3-minute set on a top-down floor of wristbands, driving the same visuals. |
+| `diagrams/` | Lo-fi SVG diagrams for the slides (drag into Figma). |
+
+Both pages are single HTML files with no build step. p5.js and the fonts load from CDNs.
+
+## Run it
+
+- **Quickest:** double-click `live/index.html` or `floor/index.html` to open it in Chrome.
+- **Shared link:** turn on GitHub Pages (Settings → Pages → Deploy from branch → `main`, `/ (root)`). The pages then live at `https://<user>.github.io/<repo>/live/` and `/floor/`.
+
+## Live visuals controls (`live/`)
+
+| Key | Action |
+| --- | --- |
+| `1` `2` `3` `4` | Still, Sway, Clap, Raised arm |
+| `Space` | Squeeze trigger |
+| `A` | Auto mode on/off |
+| `H` | Hide the on-screen UI |
+
+### Connecting the wristband
+
+Click **Connect band** (Chrome only, needs the local file or the GitHub Pages link). The page reads one line per prediction from the Feather at **115200 baud**:
+
+```
+still,sway,clap,raised,touch
+0.05,0.80,0.10,0.05,0
+```
+
+The four class probabilities can be any non-negative numbers; the page normalizes them. `touch` is 0 or 1 from the capacitive yarn; a change from 0 to 1 fires the squeeze burst.
+
+## Where to tweak the look
+
+Everything visual is in the `FRAG` shader string inside each `index.html`:
+
+- `ramp()` is the color palette (ink → violet → pink → orange → lime → cream).
+- Each `if (uW.x/y/z/w > 0.01)` block is one state: still, sway, clap, raised.
+- The last lines of `main()` set the grain (`* 0.13`) and vignette (`0.6`).
+- `BPM` near the top of the script sets the beat.
+
+The crowd simulator's set is the `KEYS` list in `floor/index.html`: each row is a time in seconds, the class mix `[still, sway, clap, raised]`, and the squeeze rate.

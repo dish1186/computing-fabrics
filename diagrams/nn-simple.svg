@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Inter, Helvetica, Arial, sans-serif">
+  <rect width="1600" height="900" fill="#ffffff"/>
+
+  <g font-size="14" font-weight="700" letter-spacing="1.5" fill="#666">
+    <text x="220" y="140">INPUTS</text>
+    <text x="1080" y="200">CLASSES</text>
+  </g>
+
+  <!-- Core inputs -->
+  <g stroke="#1a1a1a" stroke-width="2" fill="#ffffff">
+    <rect x="220" y="165" width="320" height="90" rx="12"/>
+    <rect x="220" y="285" width="320" height="90" rx="12"/>
+    <rect x="220" y="405" width="320" height="90" rx="12"/>
+  </g>
+  <!-- Potential inputs -->
+  <g stroke="#1a1a1a" stroke-width="2" fill="#f4f4f4" stroke-dasharray="8 6">
+    <rect x="220" y="525" width="320" height="90" rx="12"/>
+    <rect x="220" y="645" width="320" height="90" rx="12"/>
+  </g>
+  <g font-size="24" font-weight="700" fill="#1a1a1a" text-anchor="middle">
+    <text x="380" y="219">Accelerometer</text>
+    <text x="380" y="339">Fiber mic</text>
+    <text x="380" y="459">Capacitive yarn</text>
+    <text x="380" y="579">Diodes (IR)</text>
+    <text x="380" y="699">PPG / temp</text>
+  </g>
+
+  <!-- NN -->
+  <rect x="680" y="395" width="240" height="110" rx="12" fill="#1a1a1a"/>
+  <text x="800" y="459" font-size="24" font-weight="700" fill="#ffffff" text-anchor="middle">Neural net</text>
+
+  <!-- Classes -->
+  <g stroke="#1a1a1a" stroke-width="2" fill="#ffffff">
+    <rect x="1080" y="230" width="300" height="60" rx="30"/>
+    <rect x="1080" y="304" width="300" height="60" rx="30"/>
+    <rect x="1080" y="378" width="300" height="60" rx="30"/>
+    <rect x="1080" y="452" width="300" height="60" rx="30"/>
+    <rect x="1080" y="526" width="300" height="60" rx="30"/>
+    <rect x="1080" y="600" width="300" height="60" rx="30"/>
+  </g>
+  <g font-size="22" fill="#1a1a1a" text-anchor="middle">
+    <text x="1230" y="268">Still</text>
+    <text x="1230" y="342">Sway</text>
+    <text x="1230" y="416">Jump</text>
+    <text x="1230" y="490">Clap</text>
+    <text x="1230" y="564">Hands up</text>
+    <text x="1230" y="638">Cheer / sing</text>
+  </g>
+
+  <!-- Lines -->
+  <g stroke="#1a1a1a" stroke-width="2" fill="none">
+    <line x1="540" y1="210" x2="676" y2="430"/>
+    <line x1="540" y1="330" x2="676" y2="440"/>
+    <line x1="540" y1="450" x2="676" y2="450"/>
+    <line x1="920" y1="450" x2="1066" y2="450"/>
+  </g>
+  <g stroke="#1a1a1a" stroke-width="2" fill="none" stroke-dasharray="8 6">
+    <line x1="540" y1="570" x2="676" y2="460"/>
+    <line x1="540" y1="690" x2="676" y2="470"/>
+  </g>
+  <g fill="#1a1a1a">
+    <path d="M680,450 L668,444 L668,456 z"/>
+    <path d="M1080,450 L1068,444 L1068,456 z"/>
+  </g>
+
+  <!-- Legend -->
+  <line x1="1080" y1="720" x2="1140" y2="720" stroke="#1a1a1a" stroke-width="2"/>
+  <text x="1152" y="726" font-size="16" fill="#666">core</text>
+  <line x1="1220" y1="720" x2="1280" y2="720" stroke="#1a1a1a" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="1292" y="726" font-size="16" fill="#666">potential</text>
+</svg>

@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>html, body { margin: 0; } * { box-sizing: border-box; }</style>
+<title>Crowd Signal Floor</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap">
+<style>
+  /* Layout: two panels (floor | screen) over a full-width set timeline. Single dark look on purpose. */
+  :root {
+    --ink: #0b0a0c;
+    --panel: #121014;
+    --paper: #efebe3;
+    --muted: rgba(239, 235, 227, .55);
+    --line: rgba(239, 235, 227, .18);
+    --still: #7a68e0;
+    --sway: #4a66ff;
+    --clap: #ff5fa8;
+    --raised: #d6f23a;
+    --spark: #ff7a2f;
+    --mono: "Space Mono", ui-monospace, monospace;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    background: var(--ink); color: var(--paper); font-family: var(--mono);
+    display: grid; grid-template-rows: 1fr auto; gap: 10px;
+    padding-block: 12px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    box-sizing: border-box; overflow: hidden;
+  }
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+  .panel { position: relative; background: var(--panel); min-width: 0; min-height: 0; overflow: hidden; }
+  .panel canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .tag {
+    position: absolute; top: 10px; left: 12px; z-index: 2;
+    font-size: 11px; line-height: 15px; letter-spacing: .08em; text-transform: uppercase;
+    white-space: pre; font-variant-numeric: tabular-nums; pointer-events: none;
+    mix-blend-mode: difference;
+  }
+  .tag b { font-weight: 700; color: var(--raised); mix-blend-mode: normal; }
+  .legend {
+    position: absolute; bottom: 10px; left: 12px; z-index: 2; display: flex; gap: 12px; flex-wrap: wrap;
+    font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+  }
+  .legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-right: 6px; background: var(--c); box-shadow: 0 0 8px var(--c); }
+
+  .deck { display: grid; gap: 8px; }
+  .timeline { position: relative; height: 76px; background: var(--panel); cursor: pointer; }
+  .timeline canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  .bar button {
+    font: 700 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+    color: var(--ink); background: var(--paper); border: 0; padding: 8px 12px; cursor: pointer; border-radius: 0;
+  }
+  .bar button.ghost { background: transparent; color: var(--paper); border: 1px solid var(--line); }
+  .bar button:focus-visible, .bar input:focus-visible { outline: 1px solid var(--raised); outline-offset: 2px; }
+  .bar label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .bar input[type=range] { width: 160px; accent-color: var(--raised); }
+  .clock { font-variant-numeric: tabular-nums; }
+  .note { margin-left: auto; color: var(--muted); }
+
+  @media (max-width: 760px) {
+    body { overflow: auto; height: auto; min-height: 100%; }
+    .panels { grid-template-columns: 1fr; }
+    .panel { height: 46vh; }
+    .note { margin-left: 0; }
+  }
+</style>
+
+<main class="panels">
+  <section class="panel" id="floorPanel" aria-label="Top-down dancefloor, one glow per wristband">
+    <canvas id="floor"></canvas>
+    <div class="tag" id="floorTag"></div>
+    <div class="legend">
+      <span style="--c: var(--still)">Still</span>
+      <span style="--c: var(--sway)">Sway</span>
+      <span style="--c: var(--clap)">Clap</span>
+      <span style="--c: var(--raised)">Raised</span>
+      <span style="--c: var(--spark)">Squeeze</span>
+    </div>
+  </section>
+  <section class="panel" id="screenPanel" aria-label="Screen visuals driven by the crowd">
+    <div class="tag" id="screenTag">Screen · driven by crowd tally</div>
+  </section>
+</main>
+
+<section class="deck">
+  <div class="timeline" id="timelineWrap" aria-label="Set timeline, click to jump"><canvas id="timeline"></canvas></div>
+  <div class="bar">
+    <button id="play" type="button">Pause</button>
+    <button id="restart" type="button" class="ghost">Restart</button>
+    <span class="clock" id="clock">00:00 / 03:00</span>
+    <label for="size">Crowd <input id="size" type="range" min="20" max="2000" step="10" value="400"> <span id="sizeVal">400</span></label>
+    <span class="note">Simulated crowd · speculative view</span>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+<script>
+(function () {
+  const BPM = 124, LEN = 180, MAXN = 2000;
+  const NAMES = ["Still", "Sway", "Clap", "Raised"];
+  const COLORS = ["#7a68e0", "#4a66ff", "#ff5fa8", "#d6f23a"];
+  const SPARK = "#ff7a2f";
+
+  // ---------- the set script: class mix over a 3-minute compressed set ----------
+  const KEYS = [
+    [0,   [.70, .28, .02, .00], 0],
+    [20,  [.55, .40, .05, .00], 0],
+    [40,  [.20, .60, .15, .05], 0],
+    [58,  [.05, .40, .40, .15], .002],
+    [62,  [.02, .10, .20, .68], .03],
+    [80,  [.03, .20, .27, .50], .01],
+    [100, [.05, .50, .35, .10], .002],
+    [122, [.35, .55, .08, .02], 0],
+    [140, [.40, .50, .08, .02], 0],
+    [152, [.05, .30, .60, .05], .004],
+    [160, [.02, .08, .20, .70], .04],
+    [175, [.05, .25, .30, .40], .01],
+    [180, [.70, .28, .02, .00], 0]
+  ];
+  const SECTIONS = [[0, "Intro"], [25, "Build"], [60, "Drop"], [86, "Groove"], [120, "Breakdown"], [145, "Build"], [158, "Drop"]];
+  function mixAt(t) {
+    t = ((t % LEN) + LEN) % LEN;
+    for (let i = 0; i < KEYS.length - 1; i++) {
+      const [t0, m0, s0] = KEYS[i], [t1, m1, s1] = KEYS[i + 1];
+      if (t >= t0 && t <= t1) {
+        const u = (t - t0) / (t1 - t0), e = u * u * (3 - 2 * u);
+        return { m: m0.map((v, k) => v + (m1[k] - v) * e), sq: s0 + (s1 - s0) * e };
+      }
+    }
+    return { m: KEYS[0][1], sq: 0 };
+  }
+  function sectionAt(t) { let s = SECTIONS[0][1]; for (const [st, n] of SECTIONS) if (t >= st) s = n; return s; }
+
+  // ---------- people ----------
+  const people = [];
+  for (let i = 0; i < MAXN; i++) {
+    const y = 0.16 + 0.8 * Math.pow(Math.random(), 1.5);
+    people.push({
+      x: 0.04 + 0.92 * Math.random(), y,
+      delay: (y - 0.16) * 7 + Math.random() * 1.2,   // the wave travels back from the stage
+      energy: 0.6 + Math.random() * 0.8,
+      phase: Math.random() * 6.283,
+      cls: 0, next: Math.random() * 0.3, lastSq: -9
+    });
+  }
+  function sample(m, e) {
+    const w = [m[0] / e, m[1], m[2] * e, m[3] * e];
+    const s = w[0] + w[1] + w[2] + w[3];
+    let r = Math.random() * s;
+    for (let k = 0; k < 4; k++) { r -= w[k]; if (r <= 0) return k; }
+    return 3;
+  }
+
+  // ---------- state ----------
+  const S = { t: 0, playing: true, n: 400, tally: [1, 0, 0, 0], w: [1, 0, 0, 0], burst: 0, lastBurst: -9, sparks: [] };
+
+  function stepCrowd(dt) {
+    S.t = (S.t + dt) % LEN;
+    const counts = [0, 0, 0, 0];
+    let squeezes = 0;
+    for (let i = 0; i < S.n; i++) {
+      const p = people[i];
+      p.next -= dt;
+      if (p.next <= 0) {
+        p.next = 0.25;
+        const { m, sq } = mixAt(S.t - p.delay);
+        if (Math.random() < 0.18) p.cls = sample(m, p.energy);
+        if (Math.random() < sq * p.energy) { p.lastSq = S.t; S.sparks.push({ x: p.x, y: p.y, age: 0 }); squeezes++; }
+      }
+      counts[p.cls]++;
+    }
+    S.tally = counts.map(c => c / S.n);
+    if (squeezes / S.n > 0.012 && S.t - S.lastBurst > 1.2) { S.burst = 1; S.lastBurst = S.t; }
+    S.sparks = S.sparks.filter(s => (s.age += dt) < 0.9);
+    if (S.sparks.length > 400) S.sparks.splice(0, S.sparks.length - 400);
+  }
+
+  // ---------- floor canvas ----------
+  const floor = document.getElementById("floor");
+  const fctx = floor.getContext("2d");
+  const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  function sprite(hex) {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const g = c.getContext("2d");
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, hex); r.addColorStop(0.25, hex + "cc"); r.addColorStop(0.6, hex + "33"); r.addColorStop(1, hex + "00");
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  const SPR = COLORS.map(sprite), SPR_SPARK = sprite(SPARK);
+  const grain = document.createElement("canvas"); grain.width = grain.height = 256;
+  (() => {
+    const g = grain.getContext("2d"), d = g.createImageData(256, 256);
+    for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    g.putImageData(d, 0, 0);
+  })();
+
+  function sizeCanvas(c) {
+    const r = c.parentElement.getBoundingClientRect();
+    const w = Math.max(1, Math.round(r.width * DPR)), h = Math.max(1, Math.round(r.height * DPR));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  }
+
+  function drawFloor(time) {
+    sizeCanvas(floor);
+    const W = floor.width, H = floor.height, ctx = fctx;
+    const beat = (time * BPM / 60) % 1, env = Math.exp(-beat * 7);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "#121014"; ctx.fillRect(0, 0, W, H);
+
+    // stage glow along the top
+    const sg = ctx.createRadialGradient(W / 2, -H * 0.05, 0, W / 2, -H * 0.05, H * 0.7);
+    sg.addColorStop(0, `rgba(255,122,47,${0.35 + 0.15 * env})`);
+    sg.addColorStop(0.35, "rgba(232,51,138,.18)");
+    sg.addColorStop(1, "rgba(18,16,20,0)");
+    ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+    const bar = ctx.createLinearGradient(W * 0.2, 0, W * 0.8, 0);
+    bar.addColorStop(0, "rgba(255,95,168,0)"); bar.addColorStop(0.5, `rgba(255,170,120,${0.55 + 0.3 * env})`); bar.addColorStop(1, "rgba(255,95,168,0)");
+    ctx.fillStyle = bar; ctx.fillRect(W * 0.2, H * 0.06, W * 0.6, H * 0.025);
+
+    // people
+    ctx.globalCompositeOperation = "lighter";
+    const base = Math.max(6 * DPR, Math.min(34 * DPR, Math.sqrt((W * H) / S.n) * 0.95));
+    for (let i = 0; i < S.n; i++) {
+      const p = people[i];
+      let x = p.x * W, y = p.y * H, s = base, a = 0.5;
+      switch (p.cls) {
+        case 0: a = 0.28; s *= 0.8; break;
+        case 1: x += Math.sin(time * 3.25 + p.phase) * base * 0.45; a = 0.6; break;
+        case 2: a = 0.35 + 0.6 * env; s *= 0.9 + 0.35 * env; break;
+        case 3: y -= base * 0.25; a = 0.95; s *= 1.45; break;
+      }
+      ctx.globalAlpha = a;
+      ctx.drawImage(SPR[p.cls], x - s, y - s, s * 2, s * 2);
+    }
+    for (const sp of S.sparks) {
+      const k = sp.age / 0.9, s = base * (1 + k * 3);
+      ctx.globalAlpha = (1 - k) * 0.9;
+      ctx.drawImage(SPR_SPARK, sp.x * W - s, sp.y * H - s, s * 2, s * 2);
+    }
+    ctx.globalAlpha = 1;
+
+    // grain and vignette
+    ctx.globalCompositeOperation = "overlay";
+    ctx.globalAlpha = 0.22;
+    const ox = Math.random() * 256, oy = Math.random() * 256;
+    ctx.fillStyle = ctx.createPattern(grain, "repeat");
+    ctx.save(); ctx.translate(-ox, -oy); ctx.fillRect(ox, oy, W, H); ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+    vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.55)");
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  }
+
+  // ---------- timeline ----------
+  const tl = document.getElementById("timeline"), tctx = tl.getContext("2d");
+  const MIX = Array.from({ length: 361 }, (_, i) => mixAt(i / 360 * LEN).m);
+  function drawTimeline() {
+    sizeCanvas(tl);
+    const W = tl.width, H = tl.height, ctx = tctx;
+    const top = 18 * DPR, h = H - top - 6 * DPR;
+    ctx.fillStyle = "#121014"; ctx.fillRect(0, 0, W, H);
+    for (let k = 3; k >= 0; k--) {
+      ctx.beginPath(); ctx.moveTo(0, H - 6 * DPR);
+      MIX.forEach((m, i) => {
+        let acc = 0; for (let j = 0; j <= k; j++) acc += m[j];
+        ctx.lineTo(i / 360 * W, top + h - acc * h);
+      });
+      ctx.lineTo(W, H - 6 * DPR); ctx.closePath();
+      const g = ctx.createLinearGradient(0, top, 0, top + h);
+      g.addColorStop(0, COLORS[k] + "ee"); g.addColorStop(1, COLORS[k] + "88");
+      ctx.fillStyle = g; ctx.fill();
+    }
+    ctx.font = `${10 * DPR}px "Space Mono", monospace`; ctx.textBaseline = "top";
+    for (const [st, n] of SECTIONS) {
+      const x = st / LEN * W;
+      ctx.fillStyle = "rgba(239,235,227,.18)"; ctx.fillRect(x, top, DPR, h);
+      ctx.fillStyle = "rgba(239,235,227,.6)"; ctx.fillText(n.toUpperCase(), x + 4 * DPR, 4 * DPR);
+    }
+    const px = S.t / LEN * W;
+    ctx.fillStyle = "#efebe3"; ctx.fillRect(px - DPR, 0, 2 * DPR, H);
+  }
+  const tlWrap = document.getElementById("timelineWrap");
+  function seek(e) {
+    const r = tlWrap.getBoundingClientRect();
+    S.t = Math.max(0, Math.min(LEN - 0.01, (e.clientX - r.left) / r.width * LEN));
+  }
+  let dragging = false;
+  tlWrap.addEventListener("pointerdown", e => { dragging = true; tlWrap.setPointerCapture(e.pointerId); seek(e); });
+  tlWrap.addEventListener("pointermove", e => { if (dragging) seek(e); });
+  tlWrap.addEventListener("pointerup", () => { dragging = false; });
+
+  // ---------- controls ----------
+  const playBtn = document.getElementById("play");
+  playBtn.addEventListener("click", () => { S.playing = !S.playing; playBtn.textContent = S.playing ? "Pause" : "Play"; });
+  document.getElementById("restart").addEventListener("click", () => { S.t = 0; });
+  const size = document.getElementById("size"), sizeVal = document.getElementById("sizeVal");
+  size.addEventListener("input", () => { S.n = Number(size.value); sizeVal.textContent = S.n; });
+  window.addEventListener("keydown", e => { if (e.code === "Space" && e.target === document.body) { e.preventDefault(); playBtn.click(); } });
+
+  // ---------- readouts ----------
+  const floorTag = document.getElementById("floorTag"), clock = document.getElementById("clock");
+  const mmss = s => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  setInterval(() => {
+    let top = 0; S.tally.forEach((v, i) => { if (v > S.tally[top]) top = i; });
+    floorTag.innerHTML = `Floor · ${S.n} bands · ${sectionAt(S.t)}\n\n` + NAMES.map((n, i) => {
+      const line = n.padEnd(7, " ") + "▮".repeat(Math.round(S.tally[i] * 10)).padEnd(10, "·") + String(Math.round(S.tally[i] * 100)).padStart(4, " ");
+      return i === top ? `<b>${line}</b>` : line;
+    }).join("\n");
+    clock.textContent = mmss(S.t) + " / " + mmss(LEN);
+  }, 120);
+
+  // ---------- screen shader (same look as the live visuals) ----------
+  const VERT = `
+    attribute vec3 aPosition; attribute vec2 aTexCoord; varying vec2 vUv;
+    void main() { vUv = aTexCoord; vec4 pos = vec4(aPosition, 1.0); pos.xy = pos.xy * 2.0 - 1.0; gl_Position = pos; }`;
+  const FRAG = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform vec2 uRes;
+    uniform float uTime, uBeat, uBeatN, uBurst;
+    uniform vec4 uW;
+    float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
+    float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
+    float field(vec2 p, float t) { vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - t)); return fbm(p + 1.7 * q + 0.25 * t); }
+    vec3 ramp(float v) {
+      vec3 c = vec3(0.035, 0.03, 0.045);
+      c = mix(c, vec3(0.22, 0.17, 0.62), smoothstep(0.22, 0.42, v));
+      c = mix(c, vec3(0.97, 0.42, 0.70), smoothstep(0.42, 0.57, v));
+      c = mix(c, vec3(1.00, 0.50, 0.20), smoothstep(0.57, 0.70, v));
+      c = mix(c, vec3(0.84, 0.95, 0.23), smoothstep(0.74, 0.88, v));
+      c = mix(c, vec3(0.94, 0.92, 0.89), smoothstep(0.90, 1.00, v));
+      return c;
+    }
+    vec3 scene(vec2 uv) {
+      float aspect = uRes.x / uRes.y;
+      vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+      float t = uTime, env = exp(-uBeat * 7.0);
+      vec3 col = vec3(0.0);
+      if (uW.x > 0.01) { col += uW.x * ramp(field(p * 1.3, t * 0.05) * 0.85) * 0.8; }
+      if (uW.y > 0.01) {
+        float x = uv.x * 38.0, id = floor(x), f = fract(x), band = floor(uv.y * 4.0);
+        float shift = (f - 0.5) * 0.28 + sin(t * 1.623 + id * 0.22) * 0.07 + (hash(vec2(band, floor(t * 0.5))) - 0.5) * 0.05;
+        vec3 c = ramp(field(vec2(p.x + shift, p.y) * 1.2, t * 0.12));
+        c *= (0.7 + 0.4 * sin(f * 3.14159)) * smoothstep(0.0, 0.08, f);
+        col += uW.y * c;
+      }
+      if (uW.z > 0.01) {
+        vec2 g = p * 4.2 + vec2(0.0, t * 0.05), id = floor(g), f = fract(g) - 0.5;
+        float d = length(max(abs(f) - vec2(0.33), 0.0)) - 0.1;
+        float inside = smoothstep(0.015, -0.015, d);
+        float h = hash(id), lit = step(0.5, hash(id + floor(uBeatN)));
+        float r = length(f * vec2(1.0, 1.15));
+        float v = h * 0.55 + 0.45 * (1.0 - r * 1.7) + 0.06 * sin(r * 34.0 - t * 2.0);
+        vec3 c = ramp(clamp(v + 0.1 * noise(g * 9.0 + t), 0.0, 1.0));
+        c *= mix(0.35, 1.15, clamp(lit * env + 0.25 * lit, 0.0, 1.0));
+        col += uW.z * mix(vec3(0.03), c, inside);
+      }
+      if (uW.w > 0.01) {
+        float r = length(p), a = atan(p.y, p.x);
+        float rr = r * 5.0 - t * 0.7 - env * 0.12;
+        float v = field(vec2(a * 1.2, r * 2.5 - t * 0.4), t * 0.1);
+        float wave = 0.5 + 0.5 * sin((rr + v * 0.8) * 6.2832);
+        vec3 c = ramp(clamp(v * 0.55 + wave * 0.4 + (1.0 - r) * 0.12, 0.0, 1.0));
+        col += uW.w * c * smoothstep(1.4, 0.0, r);
+      }
+      return col;
+    }
+    void main() {
+      vec2 uv = vUv; float aspect = uRes.x / uRes.y; vec3 col;
+      if (uBurst > 0.01) {
+        vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+        float dd = length(p) - (1.0 - uBurst) * 1.3;
+        vec2 dir = normalize(p + 1e-4);
+        vec2 push = dir * exp(-dd * dd * 30.0) * 0.09 * uBurst / vec2(aspect, 1.0);
+        float ca = 0.018 * uBurst;
+        col.r = scene(uv - push + dir * ca).r; col.g = scene(uv - push).g; col.b = scene(uv - push - dir * ca).b;
+        col += uBurst * uBurst * vec3(0.9, 0.25, 0.12) * 0.55;
+      } else { col = scene(uv); }
+      vec2 q = uv - 0.5;
+      col *= 1.0 - 0.6 * dot(q, q);
+      col += (hash(uv * uRes + fract(uTime * 7.13) * 91.7) - 0.5) * 0.13;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }`;
+
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const screenPanel = document.getElementById("screenPanel");
+
+  new p5(p => {
+    let sh, last = 0;
+    const fit = () => { const r = screenPanel.getBoundingClientRect(); p.resizeCanvas(Math.max(1, r.width), Math.max(1, r.height)); };
+    p.setup = () => {
+      const r = screenPanel.getBoundingClientRect();
+      const c = p.createCanvas(Math.max(1, r.width), Math.max(1, r.height), p.WEBGL);
+      c.parent(screenPanel);
+      p.pixelDensity(1); p.noStroke();
+      sh = p.createShader(VERT, FRAG);
+      new ResizeObserver(fit).observe(screenPanel);
+    };
+    p.draw = () => {
+      const now = p.millis() / 1000;
+      const dt = Math.min(0.1, now - last); last = now;
+      const time = now * (reduce ? 0.3 : 1);
+      if (S.playing) stepCrowd(dt);
+      for (let i = 0; i < 4; i++) S.w[i] += (S.tally[i] - S.w[i]) * 0.05;
+      S.burst = Math.max(0, S.burst - dt / 1.3);
+      const beats = time * BPM / 60;
+      p.shader(sh);
+      sh.setUniform("uRes", [p.width, p.height]);
+      sh.setUniform("uTime", time);
+      sh.setUniform("uBeat", beats % 1);
+      sh.setUniform("uBeatN", Math.floor(beats));
+      sh.setUniform("uBurst", S.burst);
+      sh.setUniform("uW", S.w);
+      p.rect(0, 0, p.width, p.height);
+      drawFloor(time);
+      drawTimeline();
+    };
+  });
+})();
+</script>
+</html>
