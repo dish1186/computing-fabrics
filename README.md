@@ -27,7 +27,7 @@ Both pages are single HTML files with no build step. p5.js and the fonts load fr
 | `A` | Auto mode on/off |
 | `H` | Hide the on-screen UI |
 
-Two soft glows on screen are the two wearers; they follow each band's sway. When the two people sway in sync, the glows pull together and merge and the ribbed glass moves as one wave. The corner readout shows a **Sync** score (correlation of the two sway signals over the last 3 s, counted only while both are moving).
+The two wearers are the two halves of the mirrored horizon in Sway, plus a soft glow each. Out of sync, the halves sway apart and the mirror breaks; in sync, the mirror closes and the glows merge. The corner readout shows a **Sync** score (correlation of the two sway signals over the last 3 s, counted only while both are moving).
 
 ### Connecting the wristbands
 
@@ -59,7 +59,8 @@ Serial.println(touchRead(CAP_PIN) > TOUCH_THRESHOLD ? 1 : 0);
 
 Everything visual is in the `FRAG` shader string inside each `index.html`:
 
-- `ramp()` is the color palette (ink → violet → pink → orange → lime → cream).
+- `pond()` is the color palette in `live/` (night water → dusty blue → periwinkle → sand → lotus pink → lavender → pale chrome). `floor/` still uses the older `ramp()` palette.
+- `blobs()` makes the liquid, hard-edged shapes; the threshold `0.495, 0.515` sets how sharp their edges are.
 - Each `if (uW.x/y/z/w > 0.01)` block is one state: still, sway, clap, raised.
 - The last lines of `main()` set the grain (`* 0.13`) and vignette (`0.6`).
 - `BPM` near the top of the script sets the beat.

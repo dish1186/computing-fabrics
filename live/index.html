@@ -294,15 +294,28 @@
       vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - t));
       return fbm(p + 1.7 * q + 0.25 * t);
     }
-    // ink -> violet -> pink -> orange -> lime -> cream
-    vec3 ramp(float v) {
-      vec3 c = vec3(0.035, 0.03, 0.045);
-      c = mix(c, vec3(0.22, 0.17, 0.62), smoothstep(0.22, 0.42, v));
-      c = mix(c, vec3(0.97, 0.42, 0.70), smoothstep(0.42, 0.57, v));
-      c = mix(c, vec3(1.00, 0.50, 0.20), smoothstep(0.57, 0.70, v));
-      c = mix(c, vec3(0.84, 0.95, 0.23), smoothstep(0.74, 0.88, v));
-      c = mix(c, vec3(0.94, 0.92, 0.89), smoothstep(0.90, 1.00, v));
+
+    // Pond palette: night water -> dusty blue -> periwinkle -> sand -> lotus pink -> lavender -> pale chrome
+    vec3 pond(float v) {
+      vec3 c = vec3(0.035, 0.045, 0.075);
+      c = mix(c, vec3(0.25, 0.37, 0.60), smoothstep(0.16, 0.32, v));
+      c = mix(c, vec3(0.54, 0.64, 0.84), smoothstep(0.32, 0.45, v));
+      c = mix(c, vec3(0.84, 0.75, 0.56), smoothstep(0.45, 0.57, v));
+      c = mix(c, vec3(0.83, 0.25, 0.53), smoothstep(0.60, 0.72, v));
+      c = mix(c, vec3(0.70, 0.60, 0.88), smoothstep(0.74, 0.86, v));
+      c = mix(c, vec3(0.92, 0.90, 0.95), smoothstep(0.88, 1.00, v));
       return c;
+    }
+
+    // Liquid threshold: sand ground, hard-edged blobs of rippled night water.
+    vec3 blobs(vec2 p, float t, float tint) {
+      float v = field(p, t);
+      float m = smoothstep(0.495, 0.515, v);
+      float rip = fbm(p * 6.0 + vec2(t * 0.4, -t * 0.25));
+      float swirl = 0.5 + 0.5 * sin(rip * 18.0 + v * 9.0);
+      vec3 water = pond(0.18 + 0.30 * rip * swirl + tint);
+      vec3 sand = pond(0.50 + 0.05 * sin(v * 40.0) + tint * 0.5);
+      return mix(sand, water, m);
     }
 
     vec3 scene(vec2 uv) {
@@ -312,57 +325,58 @@
       float env = exp(-uBeat * 7.0);
       vec3 col = vec3(0.0);
 
-      // STILL: slow, dim gradient fog
+      // STILL: a mirrored pond at rest, soft bands drifting slowly
       if (uW.x > 0.01) {
-        float v = field(p * 1.3, t * 0.05);
-        col += uW.x * ramp(v * 0.85) * 0.8;
+        vec2 m = vec2(abs(p.x), p.y);
+        float v = field(m * 1.3 + vec2(0.0, t * 0.015), t * 0.035);
+        float bands = floor(v * 7.0) / 7.0;
+        vec3 c = pond(0.24 + 0.62 * mix(v, bands, 0.5));
+        col += uW.x * c * 0.75;
       }
 
-      // SWAY: the gradient seen through swaying ribbed glass
+      // SWAY: blobs rushing toward a horizon, mirrored down the middle.
+      // Each half follows one wearer; out of sync the mirror breaks, in sync it closes.
       if (uW.y > 0.01) {
-        float n = 38.0;
-        float x = uv.x * n;
-        float id = floor(x), f = fract(x);
-        float band = floor(uv.y * 4.0);
-        float sway = sin(t * 3.14159 * ${BPM / 120} * 0.5 + id * 0.22 * (1.0 - uSync));
-        float shift = (f - 0.5) * 0.28 + sway * 0.07 + (hash(vec2(band, floor(t * 0.5))) - 0.5) * 0.05;
-        float v = field(vec2(p.x + shift, p.y) * 1.2, t * 0.12);
-        vec3 c = ramp(v);
-        c *= 0.7 + 0.4 * sin(f * 3.14159);
-        c *= smoothstep(0.0, 0.08, f);
-        c *= 1.0 + 0.35 * uSync;
+        float base = t * 3.14159 * ${BPM / 120} * 0.5;
+        float side = p.x < 0.0 ? 0.0 : 1.0;
+        float sway = sin(base + side * (1.0 - uSync) * 1.9);
+        float d = abs(p.y) + 0.10;
+        vec2 q = vec2((abs(p.x) + sway * 0.09) / d, 1.0 / d + t * 0.55);
+        vec3 c = blobs(q * 0.32, t * 0.07, 0.0);
+        c = mix(pond(0.93) * 0.8, c, smoothstep(0.015, 0.22, abs(p.y)));
+        c *= 1.0 + 0.25 * uSync;
         col += uW.y * c;
       }
 
-      // CLAP: grid of glowing tiles that flicker on the beat
+      // CLAP: the pond cut into tiles that jump on every beat; some flip to pink
       if (uW.z > 0.01) {
-        vec2 g = p * 4.2 + vec2(0.0, t * 0.05);
-        vec2 id = floor(g);
-        vec2 f = fract(g) - 0.5;
-        float d = length(max(abs(f) - vec2(0.33), 0.0)) - 0.1;
-        float inside = smoothstep(0.015, -0.015, d);
-        float h = hash(id);
-        float lit = step(0.5, hash(id + floor(uBeatN)));
-        float r = length(f * vec2(1.0, 1.15));
-        float v = h * 0.55 + 0.45 * (1.0 - r * 1.7) + 0.06 * sin(r * 34.0 - t * 2.0);
-        vec3 c = ramp(clamp(v + 0.1 * noise(g * 9.0 + t), 0.0, 1.0));
-        c *= mix(0.35, 1.15, clamp(lit * env + 0.25 * lit, 0.0, 1.0));
-        c = mix(vec3(0.03), c, inside);
+        float beatId = floor(uBeatN);
+        vec2 grid = vec2(14.0, 8.0);
+        vec2 id = floor(uv * grid);
+        float h = hash(id + beatId * 1.37);
+        vec2 jump = vec2(hash(id + 3.1 + beatId), hash(id + 7.7 + beatId)) - 0.5;
+        vec2 uv2 = uv + jump * 0.22 * step(0.55, h) * (0.35 + env);
+        if (h > 0.78) uv2 = floor(uv2 * 90.0) / 90.0;
+        vec2 p2 = (uv2 - 0.5) * vec2(aspect, 1.0);
+        vec3 c = blobs(vec2(abs(p2.x), p2.y) * 1.5, t * 0.05, 0.0);
+        if (h > 0.86) c = pond(0.62 + 0.25 * (1.0 - dot(c, vec3(0.333))));
+        c *= 0.8 + 0.4 * env;
         col += uW.z * c;
       }
 
-      // RAISED: rings rushing outward with dotted orbits and a rainbow edge
+      // RAISED ARM: a lavender tunnel with light streaming out of a bright center
       if (uW.w > 0.01) {
-        float r = length(p), a = atan(p.y, p.x);
-        float rr = r * 5.0 - t * 0.7 - env * 0.12;
-        float v = field(vec2(a * 1.2, r * 2.5 - t * 0.4), t * 0.1);
-        float wave = 0.5 + 0.5 * sin((rr + v * 0.8) * 6.2832);
-        float g = clamp(v * 0.55 + wave * 0.4 + (1.0 - r) * 0.12, 0.0, 1.0);
-        vec3 c = ramp(g);
-        c *= smoothstep(1.4, 0.0, r);
+        float r = length(p), a = abs(atan(p.y, p.x));
+        float z = 0.3 / (r + 0.04) + t * 1.1 + env * 0.2;
+        float v = field(vec2(a * 1.4, z * 0.22), t * 0.08);
+        float streak = pow(noise(vec2(a * 26.0, z * 2.2)), 3.0);
+        vec3 c = pond(0.55 + 0.33 * v);
+        c = mix(c, pond(0.95), streak * 0.5);
+        c = mix(pond(0.94), c, smoothstep(0.02, 0.22, r));
         col += uW.w * c;
       }
-      // TWO BANDS: one soft glow per person, following their sway. In sync they pull together and merge.
+
+      // TWO BANDS: one soft bloom per wearer, following their sway. In sync they meet and merge.
       if (uTwo > 0.01) {
         float pull = 1.0 - 0.85 * uSync;
         vec2 ca = vec2(-0.42 * pull + uPosA * 0.12, 0.0);
@@ -371,9 +385,9 @@
         float g = exp(-dot(p - ca, p - ca) / (ra * ra)) + exp(-dot(p - cb, p - cb) / (ra * ra));
         float merged = smoothstep(0.6, 1.4, g) * uSync;
         float ripple = 0.5 + 0.5 * sin(length(p) * 22.0 - t * 2.5);
-        vec3 glow = ramp(0.55 + 0.25 * g) * g * 0.55;
-        glow += ramp(0.78 + 0.1 * ripple) * merged * (0.6 + 0.4 * ripple) * 0.6;
-        col += uTwo * glow;
+        vec3 glow = pond(0.66 + 0.22 * g) * g * 0.4;
+        glow += pond(0.84 + 0.1 * ripple) * merged * (0.6 + 0.4 * ripple) * 0.55;
+        col += uTwo * glow * (0.15 + 0.85 * uW.y);
       }
       return col;
     }
@@ -392,14 +406,14 @@
         col.r = scene(uv - push + dir * ca).r;
         col.g = scene(uv - push).g;
         col.b = scene(uv - push - dir * ca).b;
-        col += uBurst * uBurst * vec3(0.9, 0.25, 0.12) * 0.55;
+        col += uBurst * uBurst * vec3(0.83, 0.25, 0.53) * 0.5;
       } else {
         col = scene(uv);
       }
       vec2 q = uv - 0.5;
-      col *= 1.0 - 0.6 * dot(q, q);
+      col *= 1.0 - 0.55 * dot(q, q);
       float grain = hash(uv * uRes + fract(uTime * 7.13) * 91.7) - 0.5;
-      col += grain * 0.13;
+      col += grain * 0.11;
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }`;
 
