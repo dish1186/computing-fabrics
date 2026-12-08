@@ -25,6 +25,7 @@ Both pages are single HTML files with no build step. p5.js and the fonts load fr
 | `S` | Simulated sync between the two bands on/off (most visible on Sway) |
 | `Space` | Squeeze trigger |
 | `A` | Auto mode on/off |
+| `M` | Play or pause the song (Funhouse remix, loops) |
 | `H` | Hide the on-screen UI |
 
 The two wearers are the two halves of the mirrored horizon in Sway, plus a soft glow each. Out of sync, the halves sway apart and the mirror breaks; in sync, the mirror closes and the glows merge. The corner readout shows a **Sync** score (correlation of the two sway signals over the last 3 s, counted only while both are moving).

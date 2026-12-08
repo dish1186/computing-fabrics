@@ -61,6 +61,7 @@
 </style>
 
 <div id="stage" aria-label="Generative crowd visuals"></div>
+<audio id="song" src="funhouse-remix.mp3" loop preload="auto"></audio>
 
 <div class="readout" id="readout" aria-live="polite"></div>
 <div class="corner" id="corner">124 BPM · SIM</div>
@@ -73,6 +74,7 @@
   <button id="bsq" type="button"><kbd>Spc</kbd>Squeeze</button>
   <button id="bsync" type="button" aria-pressed="false"><kbd>S</kbd>Sync</button>
   <button id="bauto" type="button" aria-pressed="true"><kbd>A</kbd>Auto</button>
+  <button id="bmusic" type="button" aria-pressed="false"><kbd>M</kbd>Music</button>
   <button id="bhide" type="button"><kbd>H</kbd>Hide UI</button>
   <button id="bserial" type="button" hidden>Connect band 1</button>
 </nav>
@@ -178,6 +180,14 @@
   function toggleAuto() { S.auto = !S.auto; tick = 0; syncControls(); }
   function toggleSync() { S.simSync = !S.simSync; syncControls(); }
   function toggleUI() { document.body.classList.toggle("clean"); }
+  const song = document.getElementById("song");
+  const musicBtn = document.getElementById("bmusic");
+  function toggleMusic() {
+    if (song.paused) song.play().catch(() => {}); else song.pause();
+  }
+  song.addEventListener("play", () => musicBtn.setAttribute("aria-pressed", "true"));
+  song.addEventListener("pause", () => musicBtn.setAttribute("aria-pressed", "false"));
+  musicBtn.addEventListener("click", toggleMusic);
   btns.forEach((b, i) => b.addEventListener("click", () => choose(i)));
   document.getElementById("bsq").addEventListener("click", () => window.crowdSignal.squeeze());
   autoBtn.addEventListener("click", toggleAuto);
@@ -189,6 +199,7 @@
     else if (e.key === "a" || e.key === "A") toggleAuto();
     else if (e.key === "h" || e.key === "H") toggleUI();
     else if (e.key === "s" || e.key === "S") toggleSync();
+    else if (e.key === "m" || e.key === "M") toggleMusic();
   });
   syncControls();
 
