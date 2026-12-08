@@ -69,4 +69,6 @@ Everything visual is in the `FRAG` shader string inside each `index.html`:
 
 The crowd simulator's set is the `KEYS` list in `floor/index.html`: each row is a time in seconds, the class mix `[still, sway, clap, raised]`, and the squeeze rate. The times follow the song (`live/funhouse-remix.mp3`, 129 BPM): drops at 0:23, 1:07 and 2:07, a near-silent breakdown from 2:36 to 2:50. While the song plays it drives the clock and the beat; `M` or the Music button mutes it and the set keeps running on its own clock. The song starts on the first click or key press, because browsers block sound before that.
 
+Scroll down on `floor/` for the sleeve's sensor output. **Connect Feather (USB)** opens the Feather's serial port (Chrome or Edge, 115200 baud) and shows the class probabilities, the capacitive squeeze, the sway signal and the raw lines. It reads the same `P,…` and `M,…` lines as `live/`. While connected, the real sleeve joins the simulated crowd as the ringed glow marked LIVE SLEEVE.
+
 The **Density** slider sets bands on a 20 × 12 m floor. Above 4 people/m² the crowd locks into slow collective orbits (~18 s period, after Gu et al., *Nature* 2025, "Emergence of collective oscillations in massive human crowds"), and the screen visuals twist with them. `AREA`, `RHO_STAR` and `OMEGA` near the top of the script control this.

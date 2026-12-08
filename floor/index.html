@@ -21,14 +21,14 @@
     --mono: "Space Mono", ui-monospace, monospace;
     color-scheme: dark;
   }
-  html, body { height: 100%; }
-  body {
-    background: var(--ink); color: var(--paper); font-family: var(--mono);
+  body { background: var(--ink); color: var(--paper); font-family: var(--mono); }
+  .view {
+    height: 100vh; height: 100dvh;
     display: grid; grid-template-rows: 1fr auto; gap: 10px;
     padding-block: 12px;
     padding-left: max(16px, env(safe-area-inset-left, 0px));
     padding-right: max(16px, env(safe-area-inset-right, 0px));
-    box-sizing: border-box; overflow: hidden;
+    box-sizing: border-box;
   }
   .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
   .panel { position: relative; background: var(--panel); min-width: 0; min-height: 0; overflow: hidden; }
@@ -63,13 +63,49 @@
   .note { margin-left: auto; color: var(--muted); }
 
   @media (max-width: 760px) {
-    body { overflow: auto; height: auto; min-height: 100%; }
+    .view { height: auto; }
     .panels { grid-template-columns: 1fr; }
     .panel { height: 46vh; }
     .note { margin-left: 0; }
   }
+
+  /* ---------- sensor section (scroll down) ---------- */
+  .scrollhint { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); text-align: center; }
+  .sensor {
+    min-height: 100vh; padding: 48px max(16px, env(safe-area-inset-left, 0px)) 64px;
+    display: grid; grid-template-columns: repeat(12, 1fr); gap: 10px; align-content: start;
+  }
+  .sensor header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; margin-bottom: 14px; }
+  .sensor h2 { margin: 0; font: 700 clamp(28px, 4vw, 56px)/.9 var(--mono); letter-spacing: -.02em; text-transform: uppercase; }
+  .sensor .status { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .sensor .status b { color: var(--raised); }
+  .sensor button {
+    font: 700 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+    color: var(--ink); background: var(--raised); border: 0; padding: 12px 16px; cursor: pointer;
+  }
+  .sensor button:disabled { opacity: .5; cursor: default; }
+  .sensor button:focus-visible { outline: 1px solid var(--paper); outline-offset: 2px; }
+  .card { background: var(--panel); padding: 16px; min-width: 0; position: relative; }
+  .card h3 { margin: 0 0 14px; font: 700 11px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .c-probs { grid-column: span 5; }
+  .c-touch { grid-column: span 3; }
+  .c-motion { grid-column: span 4; }
+  .c-raw { grid-column: 1 / -1; }
+  .prob { display: grid; grid-template-columns: 70px 1fr 48px; align-items: center; gap: 10px; margin: 10px 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  .prob .track { height: 14px; background: rgba(239,235,227,.06); position: relative; overflow: hidden; }
+  .prob .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--c); box-shadow: 0 0 14px var(--c); transition: width .15s linear; }
+  .prob .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .prob.top { color: var(--raised); }
+  .top-class { font: 700 clamp(28px, 3vw, 44px)/1 var(--mono); text-transform: uppercase; margin-top: 16px; }
+  .touch-dot { width: 120px; height: 120px; border-radius: 999px; margin: 8px auto 14px; background: rgba(239,235,227,.06); transition: background .12s, box-shadow .12s; }
+  .touch-dot.on { background: var(--spark); box-shadow: 0 0 40px var(--spark); }
+  .touch-meta { text-align: center; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .c-motion canvas { width: 100%; height: 170px; display: block; }
+  .raw { margin: 0; font: 12px/1.6 var(--mono); color: var(--muted); white-space: pre; overflow: hidden; height: 9.6em; }
+  @media (max-width: 900px) { .c-probs, .c-touch, .c-motion { grid-column: 1 / -1; } }
 </style>
 
+<div class="view">
 <main class="panels">
   <section class="panel" id="floorPanel" aria-label="Top-down dancefloor, one glow per wristband">
     <canvas id="floor"></canvas>
@@ -96,6 +132,34 @@
     <span class="clock" id="clock">00:00 / 04:06</span>
     <label for="size">Density <input id="size" type="range" min="40" max="2000" step="10" value="400"> <span id="sizeVal">400 bands · 1.7 /m²</span></label>
     <span class="note">Simulated crowd · 20 × 12 m floor · orbits above 4 /m² after Gu et al., Nature 2025</span>
+  </div>
+  <div class="scrollhint">Scroll for the sleeve's sensor output ↓</div>
+</section>
+</div>
+
+<section class="sensor" id="sensor" aria-label="Live sensor output from one sleeve">
+  <header>
+    <h2>Sensor output</h2>
+    <button id="connect" type="button">Connect Feather (USB)</button>
+    <span class="status" id="sstatus">Not connected · Chrome or Edge, 115200 baud</span>
+  </header>
+  <div class="card c-probs">
+    <h3>Neural net · class probabilities</h3>
+    <div id="probs"></div>
+    <div class="top-class" id="topClass">—</div>
+  </div>
+  <div class="card c-touch">
+    <h3>Capacitive yarn · squeeze</h3>
+    <div class="touch-dot" id="touchDot"></div>
+    <div class="touch-meta" id="touchMeta">0 squeezes</div>
+  </div>
+  <div class="card c-motion">
+    <h3>Sway signal · last 500 samples</h3>
+    <canvas id="motion"></canvas>
+  </div>
+  <div class="card c-raw">
+    <h3>Raw serial</h3>
+    <pre class="raw" id="raw">Lines from the Feather appear here.</pre>
   </div>
 </section>
 
@@ -182,6 +246,11 @@
   // ---------- state ----------
   const S = { t: 0, playing: true, music: true, n: 400, coh: 0, tally: [1, 0, 0, 0], w: [1, 0, 0, 0], burst: 0, lastBurst: -9, sparks: [] };
 
+  // ---------- one real sleeve over Web Serial ----------
+  // Lines at 115200 baud: "P,id,still,sway,clap,raised,touch" (or a plain "still,sway,clap,raised,touch")
+  // and "M,id,value" for the sway signal. The sleeve shows on the floor as person 0.
+  const LIVE = { lastM: "", on: false, probs: [0, 0, 0, 0], cls: 0, touch: 0, squeezed: false, squeezes: 0, motion: [], lines: [] };
+
   // ---------- the song drives the clock while it plays ----------
   const song = new Audio("../live/funhouse-remix.mp3");
   song.preload = "auto"; song.loop = true;
@@ -201,8 +270,10 @@
         if (Math.random() < 0.18) p.cls = sample(m, p.energy);
         if (Math.random() < sq * p.energy) { p.lastSq = S.t; S.sparks.push({ x: p.x, y: p.y, age: 0 }); squeezes++; }
       }
+      if (i === 0 && LIVE.on) p.cls = LIVE.cls;
       counts[p.cls]++;
     }
+    if (LIVE.on && LIVE.squeezed) { LIVE.squeezed = false; S.sparks.push({ x: people[0].x, y: people[0].y, age: 0 }); S.burst = 1; }
     S.tally = counts.map(c => c / S.n);
     const rho = S.n / AREA;
     const target = Math.min(1, Math.max(0, (rho - RHO_STAR + 0.3) / 0.9));
@@ -288,6 +359,7 @@
       }
       ctx.globalAlpha = a;
       ctx.drawImage(SPR[p.cls], x - s, y - s, s * 2, s * 2);
+      if (i === 0) { p.dx = x; p.dy = y; }
     }
     for (const sp of S.sparks) {
       const k = sp.age / 0.9, s = base * (1 + k * 3);
@@ -295,6 +367,13 @@
       ctx.drawImage(SPR_SPARK, sp.x * W - s, sp.y * H - s, s * 2, s * 2);
     }
     ctx.globalAlpha = 1;
+    if (LIVE.on && people[0].dx != null) {   // the real sleeve: a ring and a label
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = "#d6f23a"; ctx.lineWidth = 2 * DPR;
+      ctx.beginPath(); ctx.arc(people[0].dx, people[0].dy, base * 1.3, 0, 6.283); ctx.stroke();
+      ctx.fillStyle = "#d6f23a"; ctx.font = `700 ${10 * DPR}px "Space Mono", monospace`;
+      ctx.fillText("LIVE SLEEVE", people[0].dx + base * 1.5, people[0].dy + 4 * DPR);
+    }
 
     // grain and vignette
     ctx.globalCompositeOperation = "overlay";
@@ -385,6 +464,88 @@
     }).join("\n");
     clock.textContent = mmss(S.t) + " / " + mmss(LEN);
   }, 120);
+
+  // ---------- sensor section ----------
+  const probsEl = document.getElementById("probs"), topEl = document.getElementById("topClass");
+  probsEl.innerHTML = NAMES.map((n, i) => `<div class="prob" style="--c:${COLORS[i]}"><span>${n}</span><span class="track"><span class="fill"></span></span><span class="val">0%</span></div>`).join("");
+  const probRows = [...probsEl.children];
+  const touchDot = document.getElementById("touchDot"), touchMeta = document.getElementById("touchMeta");
+  const rawEl = document.getElementById("raw"), statusEl = document.getElementById("sstatus");
+  const mCan = document.getElementById("motion"), mctx = mCan.getContext("2d");
+
+  function handleLine(line) {
+    line = line.trim(); if (!line) return;
+    const raw = line.split(",");
+    if (raw[0] === "M") {
+      LIVE.lastM = line;
+      const v = Number(raw[2]); if (Number.isFinite(v)) { LIVE.motion.push(v); if (LIVE.motion.length > 500) LIVE.motion.shift(); }
+      return;
+    }
+    LIVE.lines.push(line); if (LIVE.lines.length > 5) LIVE.lines.shift();
+    const nums = (raw[0] === "P" ? raw.slice(2) : raw).map(Number);
+    if (nums.length < 4 || !nums.slice(0, 4).every(Number.isFinite)) return;
+    LIVE.probs = nums.slice(0, 4);
+    let top = 0; LIVE.probs.forEach((v, i) => { if (v > LIVE.probs[top]) top = i; });
+    LIVE.cls = top;
+    const touch = nums[4] ? 1 : 0;
+    if (touch && !LIVE.touch) { LIVE.squeezed = true; LIVE.squeezes++; }
+    LIVE.touch = touch;
+  }
+
+  const connectBtn = document.getElementById("connect");
+  if (!("serial" in navigator)) {
+    connectBtn.disabled = true;
+    statusEl.textContent = "This browser can't open serial ports · use Chrome or Edge on a laptop";
+  }
+  connectBtn.addEventListener("click", async () => {
+    try {
+      const port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 115200 });
+      LIVE.on = true; connectBtn.disabled = true;
+      connectBtn.textContent = "Feather connected";
+      people[0].x = 0.5; people[0].y = 0.55;   // put the real sleeve front and center
+      statusEl.innerHTML = "<b>Live</b> · the sleeve is the ringed glow on the floor above";
+      const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += value;
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) { handleLine(buf.slice(0, nl)); buf = buf.slice(nl + 1); }
+      }
+    } catch (err) {
+      statusEl.textContent = LIVE.on ? "Disconnected · plug the Feather back in and connect again" : "Not connected · pick the Feather's port when Chrome asks";
+    }
+    LIVE.on = false; connectBtn.disabled = !("serial" in navigator); connectBtn.textContent = "Connect Feather (USB)";
+  });
+
+  function drawSensor() {
+    probRows.forEach((row, i) => {
+      const v = LIVE.probs[i] || 0;
+      row.querySelector(".fill").style.width = (v * 100).toFixed(1) + "%";
+      row.querySelector(".val").textContent = Math.round(v * 100) + "%";
+      row.classList.toggle("top", LIVE.on && i === LIVE.cls);
+    });
+    topEl.textContent = LIVE.on ? NAMES[LIVE.cls] : "—";
+    touchDot.classList.toggle("on", !!LIVE.touch);
+    touchMeta.textContent = `${LIVE.touch ? "Touching" : "Open"} · ${LIVE.squeezes} squeeze${LIVE.squeezes === 1 ? "" : "s"}`;
+    if (LIVE.lines.length || LIVE.lastM) rawEl.textContent = [LIVE.lastM ? LIVE.lastM + "   ← sway signal, latest" : null, ...LIVE.lines].filter(Boolean).join("\n");
+    // sway signal, last 10 s, auto-scaled
+    const mr = mCan.getBoundingClientRect();
+    const mw = Math.max(1, Math.round(mr.width * DPR)), mh = Math.max(1, Math.round(mr.height * DPR));
+    if (mCan.width !== mw || mCan.height !== mh) { mCan.width = mw; mCan.height = mh; }
+    const W = mCan.width, H = mCan.height;
+    mctx.fillStyle = "#121014"; mctx.fillRect(0, 0, W, H);
+    mctx.fillStyle = "rgba(239,235,227,.18)"; mctx.fillRect(0, H / 2, W, DPR);
+    if (LIVE.motion.length > 1) {
+      const peak = Math.max(0.05, ...LIVE.motion.map(v => Math.abs(v)));
+      mctx.strokeStyle = "#4a66ff"; mctx.lineWidth = 2 * DPR; mctx.beginPath();
+      const n = LIVE.motion.length;
+      LIVE.motion.forEach((v, k) => { const x = W - (n - 1 - k) / 499 * W, y = H / 2 - v / peak * H * 0.42; k ? mctx.lineTo(x, y) : mctx.moveTo(x, y); });
+      mctx.stroke();
+    }
+  }
 
   // ---------- screen shader (same look as the live visuals) ----------
   const VERT = `
@@ -501,6 +662,7 @@
       sh.setUniform("uOrbit", S.coh);
       p.rect(0, 0, p.width, p.height);
       drawFloor(time, beatT);
+      drawSensor();
       drawTimeline();
     };
   });
