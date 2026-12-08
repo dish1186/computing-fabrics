@@ -7,7 +7,7 @@ Computing Fabrics final project: a knit wristband (accelerometer + temperature f
 | Folder | What it is |
 | --- | --- |
 | `live/` | The live demo visuals. Driven by the wristband over Web Serial, or by the keyboard for testing. |
-| `floor/` | Speculative crowd view: a simulated 3-minute set on a top-down floor of wristbands, driving the same visuals. |
+| `floor/` | Speculative crowd view: a simulated set on a top-down floor of wristbands, timed to the Funhouse remix (4:07), driving the same visuals. |
 | `diagrams/` | Lo-fi SVG diagrams for the slides (drag into Figma). |
 
 Both pages are single HTML files with no build step. p5.js and the fonts load from CDNs.
@@ -67,6 +67,6 @@ Everything visual is in the `FRAG` shader string inside each `index.html`:
 - `BPM` near the top of the script sets the beat.
 - The two-person glow is the `TWO BANDS` block at the end of `scene()`; `computeSync()` in the script sets how sync is scored.
 
-The crowd simulator's set is the `KEYS` list in `floor/index.html`: each row is a time in seconds, the class mix `[still, sway, clap, raised]`, and the squeeze rate.
+The crowd simulator's set is the `KEYS` list in `floor/index.html`: each row is a time in seconds, the class mix `[still, sway, clap, raised]`, and the squeeze rate. The times follow the song (`live/funhouse-remix.mp3`, 129 BPM): drops at 0:23, 1:07 and 2:07, a near-silent breakdown from 2:36 to 2:50. While the song plays it drives the clock and the beat; `M` or the Music button mutes it and the set keeps running on its own clock. The song starts on the first click or key press, because browsers block sound before that.
 
 The **Density** slider sets bands on a 20 × 12 m floor. Above 4 people/m² the crowd locks into slow collective orbits (~18 s period, after Gu et al., *Nature* 2025, "Emergence of collective oscillations in massive human crowds"), and the screen visuals twist with them. `AREA`, `RHO_STAR` and `OMEGA` near the top of the script control this.
